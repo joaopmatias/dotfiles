@@ -42,8 +42,8 @@ This function should only modify configuration layer settings."
      ;; auto-completion
      ;; better-defaults
      emacs-lisp
-     git
-     helm
+     ;; git
+     ;; helm
      ;; lsp
      ;; markdown
      multiple-cursors
@@ -66,6 +66,12 @@ This function should only modify configuration layer settings."
                plantuml-jar-path "~/Downloads/plantuml-1.2023.8.jar" 
                org-plantuml-jar-path "~/Downloads/plantuml-1.2023.8.jar")
      mermaid
+     compleseus
+     ibuffer
+     (llm-client :variables 
+                 llm-client-enable-ellama t
+                 llm-client-enable-gptel t)
+     llm-client
      )
 
 
@@ -84,7 +90,9 @@ This function should only modify configuration layer settings."
      )
 
    ;; A list of packages that cannot be updated.
-   dotspacemacs-frozen-packages '()
+   dotspacemacs-frozen-packages 
+   '(org
+     )
 
    ;; A list of packages that will not be installed and loaded.
    dotspacemacs-excluded-packages '()
@@ -594,7 +602,11 @@ before packages are loaded."
   (setq alert-default-style 'osx-notifier)
 
   ;; start breaks with manual input 
+  ;; set pomodoro length
   (setq org-pomodoro-manual-break t)
+  (setq org-pomodoro-length 5)
+  (setq org-pomodoro-short-break-length 1)
+  (setq org-pomodoro-long-break-length 5)
 
   ;; fix pomodoro manual break error
   (with-eval-after-load 'org-pomodoro
@@ -661,7 +673,7 @@ before packages are loaded."
          (file+function "~/Documents/org/timetrack.org"
           (lambda()
            (setq org-reverse-datetree-non-reverse t)
-           (setq org-reverse-datetree-level-formats '("%Y" "%Y-W%W"))
+           (setq org-reverse-datetree-level-formats '("%Y" "%Y-W%W" "logs"))
            (org-reverse-datetree-goto-date-in-file)))
          "* %U  %?  :TIME:")
         ("t" "Task" entry 
@@ -690,6 +702,10 @@ before packages are loaded."
 
   ;; specify mmdc executable path for mermaid diagrams
   (setq ob-mermaid-cli-path "/opt/homebrew/bin/mmdc")
+
+  ;; set consult-preview
+  (with-eval-after-load 'consult
+      (setq consult-preview-key (list :debounce 0.2 "<up>" "<down>")))
   )
 
 
