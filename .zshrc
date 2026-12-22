@@ -6,14 +6,14 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
+# No duplicate PATH/FPATH entries (Homebrew is added by both brew shellenv and /etc/paths.d)
+typeset -U path fpath
 
-# Homebrew shell completions
+
+# Homebrew shell completions (compinit runs once, later, in zinit's turbo block)
 if type brew &>/dev/null
 then
   FPATH="$(brew --prefix)/share/zsh/site-functions:${FPATH}"
-
-  autoload -Uz compinit
-  compinit
 fi
 
 
@@ -43,8 +43,7 @@ POWERLEVEL9K_DISABLE_CONFIGURATION_WIZARD=true
 
 
 zinit wait lucid light-mode depth=1 for \
-	pasky/speedread \
-	atinit"zicompinit; zicdreplay" \
+	atinit"zicompinit; zicdreplay; __load_gcloud_completion" \
 		zdharma-continuum/fast-syntax-highlighting \
 	zdharma-continuum/history-search-multi-word \
 	atload"bindkey '^[[A' history-substring-search-up; \
@@ -52,47 +51,57 @@ zinit wait lucid light-mode depth=1 for \
 		zsh-users/zsh-history-substring-search
 
 
-# Google Cloud SDK
-# source "/opt/homebrew/Caskroom/google-cloud-sdk/latest/google-cloud-sdk/path.zsh.inc"
+# PATH
+export PATH="$HOME/projects/mytools/bin:$HOME/.local/bin:$PATH"   # own scripts; pipx apps
 
+
+# Python: pyenv (+ virtualenv plugin)
+if command -v pyenv &>/dev/null; then
+  eval "$(pyenv init - zsh)"
+  command -v pyenv-virtualenv-init &>/dev/null && eval "$(pyenv virtualenv-init -)"
+fi
+
+
+# micromamba (conda-forge); envs live under ~/.local/share/mamba
+if command -v micromamba &>/dev/null; then
+  export MAMBA_EXE="$(command -v micromamba)"
+  export MAMBA_ROOT_PREFIX="$HOME/.local/share/mamba"
+  __mamba_setup="$("$MAMBA_EXE" shell hook --shell zsh --root-prefix "$MAMBA_ROOT_PREFIX" 2> /dev/null)"
+  if [ $? -eq 0 ]; then
+    eval "$__mamba_setup"
+    micromamba activate base   # micromamba never auto-activates base, unlike conda
+  else
+    alias micromamba="$MAMBA_EXE"
+  fi
+  unset __mamba_setup
+fi
+
+
+# fzf key bindings (Ctrl-T files, Alt-C cd) and completion.
+# Ctrl-R is left to history-search-multi-word: zinit loads it after this, so it overrides fzf's Ctrl-R.
+command -v fzf &>/dev/null && source <(fzf --zsh)
+
+
+# Google Cloud SDK (gcloud-cli cask)
+if type brew &>/dev/null; then
+  __gcloud_sdk="$(brew --prefix)/share/google-cloud-sdk"
+  [[ -f "$__gcloud_sdk/path.zsh.inc" ]] && source "$__gcloud_sdk/path.zsh.inc"
+fi
+# gcloud completion needs compinit, so zinit calls this right after zicompinit
+__load_gcloud_completion() {
+  [[ -n "$__gcloud_sdk" && -f "$__gcloud_sdk/completion.zsh.inc" ]] && source "$__gcloud_sdk/completion.zsh.inc"
+  unset __gcloud_sdk
+  unfunction __load_gcloud_completion
+}
+
+
+# Terminal tab title: the last 2 folders of the current path, e.g. mytools/bin
+# (%2~ = last 2 path parts, with ~ for home). Ghostty's own titles are off (no-title).
+__set_tab_title() { print -Pn "\e]2;%2~\a" }
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd  __set_tab_title   # before each prompt
+add-zsh-hook preexec __set_tab_title   # keep it while a command runs
 
 #THIS MUST BE AT THE END OF THE FILE FOR SDKMAN TO WORK!!!
 export SDKMAN_DIR="$HOME/.sdkman"
 [[ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]] && source "$HOME/.sdkman/bin/sdkman-init.sh"
-
-# >>> conda initialize >>>
-# !! Contents within this block are managed by 'conda init' !!
-# __conda_setup="$('/Users/joaomatias/miniconda3/bin/conda' 'shell.zsh' 'hook' 2> /dev/null)"
-# if [ $? -eq 0 ]; then
-#     eval "$__conda_setup"
-# else
-#     if [ -f "/Users/joaomatias/miniconda3/etc/profile.d/conda.sh" ]; then
-#         . "/Users/joaomatias/miniconda3/etc/profile.d/conda.sh"
-#     else
-#         export PATH="/Users/joaomatias/miniconda3/bin:$PATH"
-#     fi
-# fi
-# unset __conda_setup
-# <<< conda initialize <<<
-
-
-# >>> conda initialize, Matias style >>>
-if [ "$(arch)" = "arm64" ]; then
-    CONDA_PREFIX="${HOME}/miniconda3"
-else
-    CONDA_PREFIX="${HOME}/miniconda3-intel"
-    export PYTHONHOME="${HOME}/miniconda3-intel"
-fi
-
-__conda_setup="$("${CONDA_PREFIX}/bin/conda" 'shell.zsh' 'hook' 2> /dev/null)"
-if [ $? -eq 0 ]; then
-    eval "$__conda_setup"
-else
-    if [ -f "${CONDA_PREFIX}/etc/profile.d/conda.sh" ]; then
-        . "${CONDA_PREFIX}/etc/profile.d/conda.sh"
-    else
-        export PATH="${CONDA_PREFIX}/bin:$PATH"
-    fi
-fi
-unset __conda_setup
-# <<< conda initialize, Matias style <<<

@@ -1,0 +1,6 @@
+# target_folder | git_url  (private repos: repos.private.txt, not committed)
+mattpocock-skills | https://github.com/mattpocock/skills.git
+cursor-plugins | https://github.com/cursor/plugins.git
+obra-superpowers | https://github.com/obra/superpowers.git
+gcx | https://github.com/grafana/gcx.git
+opentelemetry-java-instrumentation | https://github.com/open-telemetry/opentelemetry-java-instrumentation.git

@@ -1,15 +1,11 @@
 
-function prompt_show_arch() {
-  p10k segment -f 'yellow' -b 'black' -t ${CPU_ARCHITECTURE}
-}
-
 typeset -g POWERLEVEL9K_LEFT_PROMPT_ELEMENTS=( \
 	time                   command_execution_time   dir
 	vcs                    newline                  prompt_char)
 typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(  \
 	status                  background_jobs         virtualenv              
 	anaconda                pyenv                   goenv                   
-	scalaenv                show_arch)
+	scalaenv)
 typeset -g POWERLEVEL9K_MODE=nerdfont-complete
 typeset -g POWERLEVEL9K_ICON_PADDING=none
 typeset -g POWERLEVEL9K_TIME_FOREGROUND=3
