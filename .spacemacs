@@ -60,18 +60,13 @@ This function should only modify configuration layer settings."
           org-enable-reveal-js-support t
           org-enable-roam-support t
           org-enable-roam-ui t)
-     org
      unicode-fonts
-     (plantuml :variables 
-               plantuml-jar-path "~/Downloads/plantuml-1.2023.8.jar" 
-               org-plantuml-jar-path "~/Downloads/plantuml-1.2023.8.jar")
      mermaid
      compleseus
      ibuffer
      (llm-client :variables 
                  llm-client-enable-ellama t
                  llm-client-enable-gptel t)
-     llm-client
      )
 
 
@@ -95,7 +90,7 @@ This function should only modify configuration layer settings."
      )
 
    ;; A list of packages that will not be installed and loaded.
-   dotspacemacs-excluded-packages '()
+   dotspacemacs-excluded-packages '(zonokai-emacs)
 
    ;; Defines the behaviour of Spacemacs when installing packages.
    ;; Possible values are `used-only', `used-but-keep-unused' and `all'.
@@ -551,7 +546,6 @@ It should only modify the values of Spacemacs settings."
 
    ;; org-roam folder
    org-roam-directory "~/Documents/org"
-   org-roam-v2-ack t
    deft-directory "~/Documents/org"
 
    ;; org-mode src block indentation
@@ -598,6 +592,24 @@ before packages are loaded."
   (with-eval-after-load 'org
     (setq org-format-latex-options (plist-put org-format-latex-options :scale 2.0)))
 
+  ;; org 9.8 bug: M-<up> on a folded heading past a folded sibling unfolds it.
+  ;; Moving the subtree queues a delayed "unfold heading" on the sibling, and the
+  ;; insertion stretches that range over the moved subtree.  Flush the queue and
+  ;; refold.  Covers M-<down> too (org-move-subtree-up calls -down).
+  (defun my/org-keep-fold-after-move (orig &rest args)
+    "Keep a folded subtree folded after `org-move-subtree-up/down'."
+    (let ((folded (save-excursion
+                    (org-back-to-heading)
+                    (outline-end-of-heading)
+                    (org-invisible-p))))
+      (prog1 (apply orig args)
+        (when (fboundp 'org-fold-core--process-delayed)
+          (org-fold-core--process-delayed))
+        (when folded
+          (save-excursion (org-back-to-heading) (org-fold-subtree t))))))
+  (with-eval-after-load 'org
+    (advice-add 'org-move-subtree-down :around #'my/org-keep-fold-after-move))
+
   ;; use native notifications in osx
   (setq alert-default-style 'osx-notifier)
 
@@ -608,94 +620,61 @@ before packages are loaded."
   (setq org-pomodoro-short-break-length 1)
   (setq org-pomodoro-long-break-length 5)
 
-  ;; fix pomodoro manual break error
-  (with-eval-after-load 'org-pomodoro
-      (defun org-pomodoro-overtime ()
-        "Is invoked when the time for a pomodoro runs out.
-      Notify the user that the pomodoro should be finished by calling `org-pomodoro'"
-        (org-pomodoro-maybe-play-sound :overtime)
-        (org-pomodoro-notify "Pomodoro completed. Now on overtime!" "Start break by calling `org-pomodoro'")
-        (org-pomodoro-start :overtime)
-        (org-pomodoro-update-mode-line)
-        (run-hooks 'org-pomodoro-overtime-hook)))
+  ;; routine org files are split by year: ~/Documents/org/<YYYY>/<name>.org
+  (defun my/org-yearly-file (name)
+    "Return ~/Documents/org/<current year>/NAME.org, creating the year folder."
+    (let ((dir (expand-file-name (format-time-string "%Y") "~/Documents/org/")))
+      (make-directory dir t)
+      (expand-file-name (concat name ".org") dir)))
+  (defun my/org-yearly-journal () (my/org-yearly-file "journal"))
+  (defun my/org-yearly-timetrack () (my/org-yearly-file "timetrack"))
+  (defun my/org-yearly-meetings () (my/org-yearly-file "meetings"))
+  (defun my/org-yearly-snippets () (my/org-yearly-file "snippets"))
 
-  ;; edit spaceline to make pomodoro timer always visible
-  (spaceline-compile
-      '(((persp-name
-          workspace-number
-          window-number)
-         :fallback evil-state
-         :face highlight-face
-         :priority 100)
-        (anzu :priority 95)
-        auto-compile
-        ((buffer-modified buffer-size buffer-id remote-host)
-         :priority 98)
-        (major-mode :priority 79)
-        (process :when active)
-        ((flycheck-error flycheck-warning flycheck-info)
-         :when active
-         :priority 89)
-        (minor-modes :when active
-                     :priority 9)
-        (mu4e-alert-segment :when active)
-        (erc-track :when active)
-        (version-control :when active
-                         :priority 78)
-        (org-pomodoro :priority 93)
-        (org-clock :when active)
-        nyan-cat)
-      '(which-function
-        (python-pyvenv :fallback python-pyenv)
-        (purpose :priority 94)
-        (battery :when active)
-        (selection-info :priority 95)
-        input-method
-        ((buffer-encoding-abbrev
-          point-position
-          line-column)
-         :separator " | "
-         :priority 96)
-        (global :when active)
-        ; add here whatever your 'additional-segments were if you had any
-        (buffer-position :priority 99)
-        (hud :priority 99)))
+  ;; agenda: timetrack from every year (keeps open TODOs from past years) + study/goals
+  (defun my/org-refresh-agenda-files (&rest _)
+    (my/org-yearly-timetrack)            ; make sure this year's folder exists
+    (setq org-agenda-files
+          (append (file-expand-wildcards "~/Documents/org/[0-9][0-9][0-9][0-9]/timetrack.org")
+                  '("~/Documents/org/study.org" "~/Documents/org/goals.org"))))
+  (my/org-refresh-agenda-files)
+  (advice-add 'org-agenda :before #'my/org-refresh-agenda-files)
 
   ;; set org-capture template
 
   (setq org-capture-templates
-      '(("j" "Journal" entry (file+datetree "~/Documents/org/journal.org")
+      '(("j" "Journal" entry (file+datetree my/org-yearly-journal)
          "* %?\nEntered on %U\n  %i\n  %a")
-        ("d" "Daily" entry (file+olp+datetree "~/Documents/org/journal.org")
+        ("d" "Daily" entry (file+olp+datetree my/org-yearly-journal)
          "* %U\n     %?"
          :tree-type week)
         ("l" "Time log" entry 
-         (file+function "~/Documents/org/timetrack.org"
+         (file+function my/org-yearly-timetrack
           (lambda()
            (setq org-reverse-datetree-non-reverse t)
-           (setq org-reverse-datetree-level-formats '("%Y" "%Y-W%W" "logs"))
+           (setq org-reverse-datetree-level-formats '("%Y-W%W" "logs"))
            (org-reverse-datetree-goto-date-in-file)))
          "* %U  %?  :TIME:")
         ("t" "Task" entry 
-         (file+function "~/Documents/org/timetrack.org"
+         (file+function my/org-yearly-timetrack
           (lambda()
            (setq org-reverse-datetree-non-reverse t)
-           (setq org-reverse-datetree-level-formats '("%Y" "%Y-W%W"))
+           (setq org-reverse-datetree-level-formats '("%Y-W%W"))
            (org-reverse-datetree-goto-date-in-file)))
          "* TODO  %?\n** [/] tasks\n- [ ] write plan")
         ("c" "Code Snippet" entry 
-         (file+function "~/Documents/org/snippets.org"
+         (file+function my/org-yearly-snippets
           (lambda()
            (setq org-reverse-datetree-non-reverse t)
-           (setq org-reverse-datetree-level-formats '("%Y" "%Y-W%W"))
+           (setq org-reverse-datetree-level-formats '("%Y-W%W"))
            (org-reverse-datetree-goto-date-in-file)))
-         "*  \n%U\n#+begin_src python\n\n%?\n\n#+end_src")
-        ("m" "Meeting note" entry (file+olp+datetree "~/Documents/org/meetings.org")
+         "*  \n%U\n#+begin_src fundamental\n\n%?\n\n#+end_src")
+        ("m" "Meeting note" entry (file+olp+datetree my/org-yearly-meetings)
          "* %U\n %?"
          :tree-type week)))
 
   ;; set python org-babel
-  (setq org-babel-python-command "~/miniconda3/bin/python")
+  (setq org-babel-python-command (expand-file-name "~/.local/share/mamba/bin/python")) ; micromamba base env
 
   ;; start org-alert
   (require 'org-alert)
@@ -738,8 +717,6 @@ This function is called at the very end of Spacemacs initialization."
      ("FIXME" . "#dc752f")
      ("XXX+" . "#dc752f")
      ("\\?\\?\\?+" . "#dc752f")))
- '(org-agenda-files
-   '("~/Documents/org/timetrack.org" "~/Documents/org/study.org" "~/Documents/org/goals.org" "~/Documents/planning/daily.org"))
  '(org-modules
    '(ol-bbdb ol-bibtex ol-docview ol-doi ol-eww ol-gnus org-habit ol-info ol-irc ol-mhe org-protocol ol-rmail ol-w3m))
  '(org-pomodoro-finished-sound "~/Downloads/menu-selection-click.wav")
