@@ -15,6 +15,7 @@ brew "ripgrep"               # fast grep
 brew "fzf"                   # interactive fuzzy finder
 brew "jq"                    # JSON processor
 brew "yq"                    # YAML processor
+brew "cloc"                  # count lines of code by language
 brew "mermaid-cli"           # render Mermaid diagrams via CLI (mmdc)
 
 # Git, Cloud, K8s & Streaming
